@@ -515,7 +515,7 @@ export function AdminSheet({ tanks, onClose, onUpdated }: AdminSheetProps) {
             })}
           </div>
         ) : null}
-        <p className="admin-version">Admin v4</p>
+        <p className="admin-version">Admin v5</p>
       </div>
     </div>
   );

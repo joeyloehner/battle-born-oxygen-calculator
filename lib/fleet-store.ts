@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { DEFAULT_TANKS, coerceStoredTank, mergeTankPatch, sanitizeTankDraft, slugId } from "./tanks";
+import { DEFAULT_TANKS, coerceStoredTank, mergeTankPatch, sanitizeTankDraft, slugId, sortTanksAlphabetically } from "./tanks";
 import type { Tank } from "./types";
 
 export type FleetSource = "file" | "default" | "fallback";
@@ -30,13 +30,14 @@ export function fleetFilePath(): string {
 }
 
 function cloneDefaults(): Tank[] {
-  return DEFAULT_TANKS.map((tank) => ({ ...tank }));
+  return sortTanksAlphabetically(DEFAULT_TANKS.map((tank) => ({ ...tank })));
 }
 
-function writeFleetSync(tanks: Tank[]): void {
+function writeFleetSync(tanks: Tank[]): Tank[] {
+  const sorted = sortTanksAlphabetically(tanks);
   const file = fleetFilePath();
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  const clean = tanks.map((tank) => ({
+  const clean = sorted.map((tank) => ({
     id: tank.id,
     name: tank.name,
     type: tank.type,
@@ -45,6 +46,7 @@ function writeFleetSync(tanks: Tank[]): void {
   const tmp = `${file}.${process.pid}.tmp`;
   fs.writeFileSync(tmp, `${JSON.stringify({ tanks: clean }, null, 2)}\n`);
   fs.renameSync(tmp, file);
+  return sorted;
 }
 
 function readFleetSync(): FleetSnapshot {
@@ -73,7 +75,7 @@ function readFleetSync(): FleetSnapshot {
     if (raw.length > 0 && tanks.length === 0) {
       return { tanks: cloneDefaults(), source: "fallback" };
     }
-    return { tanks, source: "file" };
+    return { tanks: sortTanksAlphabetically(tanks), source: "file" };
   } catch (error) {
     console.error("Could not read the tank list.", fleetFilePath(), error);
     return { tanks: cloneDefaults(), source: "fallback" };
@@ -108,12 +110,12 @@ export function addTank(input: unknown): Promise<StoreResult> {
     };
     tanks.push(tank);
     try {
-      writeFleetSync(tanks);
+      const saved = writeFleetSync(tanks);
+      return { ok: true, tank, tanks: saved };
     } catch (error) {
       console.error("Could not save the tank list.", fleetFilePath(), error);
       return { ok: false, error: "Could not save the tank list.", status: 500 };
     }
-    return { ok: true, tank, tanks };
   });
 }
 
@@ -136,12 +138,12 @@ export function updateTank(id: string, input: unknown): Promise<StoreResult> {
     const tank: Tank = { id, ...draft.value };
     tanks[index] = tank;
     try {
-      writeFleetSync(tanks);
+      const saved = writeFleetSync(tanks);
+      return { ok: true, tank, tanks: saved };
     } catch (error) {
       console.error("Could not save the tank list.", fleetFilePath(), error);
       return { ok: false, error: "Could not save the tank list.", status: 500 };
     }
-    return { ok: true, tank, tanks };
   });
 }
 
@@ -155,11 +157,11 @@ export function deleteTank(id: string): Promise<StoreResult> {
       return { ok: false, error: "Tank not found.", status: 404 };
     }
     try {
-      writeFleetSync(next);
+      const saved = writeFleetSync(next);
+      return { ok: true, tanks: saved };
     } catch (error) {
       console.error("Could not save the tank list.", fleetFilePath(), error);
       return { ok: false, error: "Could not save the tank list.", status: 500 };
     }
-    return { ok: true, tanks: next };
   });
 }

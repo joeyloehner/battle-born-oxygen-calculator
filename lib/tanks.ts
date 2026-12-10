@@ -2,12 +2,21 @@ import type { Tank, TankDraft, TankType } from "./types";
 
 /** Pre-loaded Battle Born Medevac fleet. Factors are cylinder constants, not formulas. */
 export const DEFAULT_TANKS: readonly Tank[] = [
-  { id: "n972ae", name: "N972AE", type: "gas", factor: 1.76 },
-  { id: "n922ru", name: "N922RU", type: "lox", factor: 860 },
-  { id: "n566lf", name: "N566LF", type: "lox", factor: 860 },
-  { id: "portable-d", name: "Portable (D Tank)", type: "gas", factor: 0.16 },
   { id: "m-tank", name: "M Tank", type: "gas", factor: 1.56 },
+  { id: "n566lf", name: "N566LF", type: "lox", factor: 860 },
+  { id: "n922ru", name: "N922RU", type: "lox", factor: 860 },
+  { id: "n972ae", name: "N972AE", type: "gas", factor: 1.76 },
+  { id: "portable-d", name: "Portable (D Tank)", type: "gas", factor: 0.16 },
 ];
+
+/** Alphabetical by tail # / name, then id. Numeric so N566LF comes before N922RU. */
+export function sortTanksAlphabetically(tanks: readonly Tank[]): Tank[] {
+  return [...tanks].sort((a, b) => {
+    const byName = a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" });
+    if (byName !== 0) return byName;
+    return a.id.localeCompare(b.id);
+  });
+}
 
 export type DraftResult =
   | { ok: true; value: TankDraft }

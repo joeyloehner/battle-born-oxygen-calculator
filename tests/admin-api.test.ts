@@ -12,6 +12,7 @@ import {
   duplicateTankDraft,
   forgetRemovedTank,
   nextCopyName,
+  sortTanksAlphabetically,
   rememberCreatedTanks,
   rememberSavedTank,
   resolveTankForm,
@@ -64,12 +65,15 @@ afterEach(() => {
 describe("fleet seed", () => {
   it("ships the Battle Born tank table", () => {
     expect(DEFAULT_TANKS.map(({ id, name, type, factor }) => ({ id, name, type, factor }))).toEqual([
-      { id: "n972ae", name: "N972AE", type: "gas", factor: 1.76 },
-      { id: "n922ru", name: "N922RU", type: "lox", factor: 860 },
-      { id: "n566lf", name: "N566LF", type: "lox", factor: 860 },
-      { id: "portable-d", name: "Portable (D Tank)", type: "gas", factor: 0.16 },
       { id: "m-tank", name: "M Tank", type: "gas", factor: 1.56 },
+      { id: "n566lf", name: "N566LF", type: "lox", factor: 860 },
+      { id: "n922ru", name: "N922RU", type: "lox", factor: 860 },
+      { id: "n972ae", name: "N972AE", type: "gas", factor: 1.76 },
+      { id: "portable-d", name: "Portable (D Tank)", type: "gas", factor: 0.16 },
     ]);
+    expect(sortTanksAlphabetically(DEFAULT_TANKS).map((tank) => tank.id)).toEqual(
+      DEFAULT_TANKS.map((tank) => tank.id),
+    );
   });
 
   it("keeps only name, type, and factor on a draft", () => {
@@ -88,8 +92,22 @@ describe("fleet seed", () => {
   });
 });
 
+describe("alphabetical order", () => {
+  it("sorts case-insensitively, with natural tail numbers and an id tiebreak", () => {
+    const sorted = sortTanksAlphabetically([
+      { id: "z", name: "n972AE", type: "gas", factor: 1 },
+      { id: "m2", name: "M Tank", type: "gas", factor: 1 },
+      { id: "m1", name: "m tank", type: "gas", factor: 1 },
+      { id: "a", name: "N566LF", type: "lox", factor: 860 },
+      { id: "c", name: "N922RU", type: "lox", factor: 860 },
+    ]);
+    expect(sorted.map((tank) => tank.id)).toEqual(["m1", "m2", "a", "c", "z"]);
+    expect(sorted.map((tank) => tank.name)).toEqual(["m tank", "M Tank", "N566LF", "N922RU", "n972AE"]);
+  });
+});
+
 describe("admin form", () => {
-  const tank = DEFAULT_TANKS[0];
+  const tank = DEFAULT_TANKS.find((item) => item.id === "n972ae")!;
 
   it("enables save when only the tail number changed", () => {
     const draft = resolveTankForm({ name: "N972AF" }, tank);
@@ -172,8 +190,8 @@ describe("admin form", () => {
       "n566lf": { name: "N566LF", type: "lox", factor: "860" },
     };
     expect(dirtyTankSaves(DEFAULT_TANKS, drafts)).toEqual([
-      { id: "n972ae", name: "N111AA", type: "gas", factor: 1.76 },
       { id: "n922ru", name: "N222BB", type: "gas", factor: 900 },
+      { id: "n972ae", name: "N111AA", type: "gas", factor: 1.76 },
     ]);
   });
 });
@@ -186,8 +204,43 @@ describe("admin API", () => {
     const body = await response.json();
     expect(body.source).toBe("default");
     expect(body.tanks).toHaveLength(5);
-    expect(body.tanks[1]).toMatchObject({ name: "N922RU", type: "lox", factor: 860 });
+    expect(body.tanks.map((tank: { name: string }) => tank.name)).toEqual([
+      "M Tank",
+      "N566LF",
+      "N922RU",
+      "N972AE",
+      "Portable (D Tank)",
+    ]);
+    expect(body.tanks.find((tank: { name: string }) => tank.name === "N922RU")).toMatchObject({
+      type: "lox",
+      factor: 860,
+    });
     expect(fs.existsSync(fleetFilePath())).toBe(true);
+  });
+
+  it("keeps alphabetical order after a tank is added and renamed", async () => {
+    const cookie = await adminCookie();
+    const created = await POST(
+      jsonRequest("http://localhost/api/tanks", "POST", { name: "Aardvark", type: "gas", factor: 1.1 }, cookie),
+    );
+    expect(created.status).toBe(201);
+    const createdBody = await created.json();
+    const createdNames = createdBody.tanks.map((tank: { name: string }) => tank.name);
+    expect(createdNames[0]).toBe("Aardvark");
+    expect(createdNames).toEqual(sortTanksAlphabetically(createdBody.tanks).map((tank) => tank.name));
+    expect(createdNames.indexOf("N566LF")).toBeLessThan(createdNames.indexOf("N922RU"));
+    expect(createdNames.indexOf("N922RU")).toBeLessThan(createdNames.indexOf("N972AE"));
+
+    const updated = await PUT(
+      jsonRequest("http://localhost/api/tanks/n566lf", "PUT", { name: "Zebra" }, cookie),
+      { params: Promise.resolve({ id: "n566lf" }) },
+    );
+    expect(updated.status).toBe(200);
+    const names = (await updated.json()).tanks.map((tank: { name: string }) => tank.name);
+    expect(names.at(-1)).toBe("Zebra");
+    expect(names.indexOf("N922RU")).toBeLessThan(names.indexOf("N972AE"));
+    const stored = JSON.parse(fs.readFileSync(fleetFilePath(), "utf8")) as { tanks: { name: string }[] };
+    expect(stored.tanks.map((tank) => tank.name)).toEqual(names);
   });
 
   it("rejects tank edits until the PIN is accepted", async () => {

@@ -1,6 +1,6 @@
 "use client";
 
-import { DEFAULT_TANKS, parseTankList } from "@/lib/tanks";
+import { DEFAULT_TANKS, parseTankList, sortTanksAlphabetically } from "@/lib/tanks";
 import type { Tank } from "@/lib/types";
 import { useCallback, useEffect, useState } from "react";
 import { AdminSheet } from "./AdminSheet";
@@ -15,7 +15,8 @@ function readCache(): Tank[] | null {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return null;
-    return parseTankList(JSON.parse(raw) as unknown);
+    const parsed = parseTankList(JSON.parse(raw) as unknown);
+    return parsed ? sortTanksAlphabetically(parsed) : null;
   } catch {
     return null;
   }
@@ -28,10 +29,11 @@ export function App() {
   const [logoFailed, setLogoFailed] = useState(false);
 
   const apply = useCallback((next: Tank[], message: string | null) => {
-    setTanks(next);
+    const sorted = sortTanksAlphabetically(next);
+    setTanks(sorted);
     setNotice(message);
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(sorted));
     } catch {
       /* Private mode can block storage. The in-memory list still works. */
     }
@@ -51,7 +53,7 @@ export function App() {
     } catch {
       const cached = readCache();
       if (cached) apply(cached, "Offline. Showing the last saved tank list.");
-      else apply([...DEFAULT_TANKS], "Offline. Showing the standard fleet.");
+      else apply(sortTanksAlphabetically(DEFAULT_TANKS), "Offline. Showing the standard fleet.");
     }
   }, [apply]);
 

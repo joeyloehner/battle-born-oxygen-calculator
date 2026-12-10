@@ -1,9 +1,9 @@
 {
   "tanks": [
-    { "id": "n972ae", "name": "N972AE", "type": "gas", "factor": 1.76 },
-    { "id": "n922ru", "name": "N922RU", "type": "lox", "factor": 860 },
+    { "id": "m-tank", "name": "M Tank", "type": "gas", "factor": 1.56 },
     { "id": "n566lf", "name": "N566LF", "type": "lox", "factor": 860 },
-    { "id": "portable-d", "name": "Portable (D Tank)", "type": "gas", "factor": 0.16 },
-    { "id": "m-tank", "name": "M Tank", "type": "gas", "factor": 1.56 }
+    { "id": "n922ru", "name": "N922RU", "type": "lox", "factor": 860 },
+    { "id": "n972ae", "name": "N972AE", "type": "gas", "factor": 1.76 },
+    { "id": "portable-d", "name": "Portable (D Tank)", "type": "gas", "factor": 0.16 }
   ]
 }
