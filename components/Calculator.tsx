@@ -108,73 +108,17 @@ export function Calculator({ tanks }: { tanks: Tank[] }) {
         )}
       </section>
 
-      <section className="card result-card" aria-labelledby="duration-heading">
-        <p className="kicker">
-          {selected ? `${selected.name} · ${typeLabel(selected.type)}` : "No tank selected"}
-        </p>
-        <h2 id="duration-heading" className="sr-only">
-          Duration in minutes
-        </h2>
-        <div className="duration" aria-live="polite">
-          <span className="duration-value">{result.minutesText}</span>
-          <span className="duration-unit">min</span>
-        </div>
-        <p className="hours">{result.hoursText}</p>
-        <dl className="stats">
-          <div>
-            <dt>Effective Flow (L/min)</dt>
-            <dd>{result.flowText}</dd>
-          </div>
-          <div>
-            <dt>Usable Oxygen (L)</dt>
-            <dd>{result.usableOxygenText}</dd>
-          </div>
-          {result.usablePsiText !== null ? (
-            <div>
-              <dt>Usable PSI = Gauge − 200</dt>
-              <dd>{result.usablePsiText}</dd>
-            </div>
-          ) : null}
-        </dl>
-        <div className="banners">
-          {result.warnings.map((warning) => (
-            <div key={warning} className="banner amber" role="status">
-              <strong>{warning}</strong>
-            </div>
-          ))}
-          {result.margin.state === "go" ? (
-            <div className="banner go" role="status">
-              <strong>GO (≥ 50% Margin)</strong>
-              <span>
-                Available {result.margin.availableMinutes} min · Required{" "}
-                {formatMeasurement(result.margin.requiredMinutes, 1)} min
-              </span>
-            </div>
-          ) : null}
-          {result.margin.state === "nogo" ? (
-            <div className="banner nogo" role="alert">
-              <strong>NO-GO — CALL AOC (&lt; 50% Margin)</strong>
-              <span>
-                Available {result.margin.availableMinutes} min · Required{" "}
-                {formatMeasurement(result.margin.requiredMinutes, 1)} min
-              </span>
-            </div>
-          ) : null}
-          {result.margin.state === "blocked" ? (
-            <div className="banner amber" role="status">
-              <strong>Margin not checked</strong>
-              <span>Enter the oxygen quantity and a valid flow first.</span>
-            </div>
-          ) : null}
-        </div>
-      </section>
-
       <form
         className="card input-card"
         onSubmit={(event) => event.preventDefault()}
         aria-label="Oxygen inputs"
       >
-        <h2>Inputs</h2>
+        <div className="input-head">
+          <h2>Inputs</h2>
+          <button type="button" className="ghost clear" onClick={clearInputs}>
+            Clear
+          </button>
+        </div>
         <NumberField
           id="exp-min-vol"
           label="ExpMinVol"
@@ -225,10 +169,68 @@ export function Calculator({ tanks }: { tanks: Tank[] }) {
           step={5}
           hint="Optional. Required oxygen is flight time × 1.5."
         />
-        <button type="button" className="ghost clear" onClick={clearInputs}>
-          Clear inputs
-        </button>
       </form>
+
+      <section className="card result-card" aria-labelledby="duration-heading">
+        <p className="kicker">
+          {selected ? `${selected.name} · ${typeLabel(selected.type)}` : "No tank selected"}
+        </p>
+        <h2 id="duration-heading" className="sr-only">
+          Duration in minutes
+        </h2>
+        <div className="duration" aria-live="polite">
+          <span className="duration-value">{result.minutesText}</span>
+          <span className="duration-unit">min</span>
+        </div>
+        <p className="hours">{result.hoursText}</p>
+        <div className="banners">
+          {result.warnings.map((warning) => (
+            <div key={warning} className="banner amber" role="status">
+              <strong>{warning}</strong>
+            </div>
+          ))}
+          {result.margin.state === "go" ? (
+            <div className="banner go" role="status">
+              <strong>GO (≥ 50% Margin)</strong>
+              <span>
+                Available {result.margin.availableMinutes} min · Required{" "}
+                {formatMeasurement(result.margin.requiredMinutes, 1)} min
+              </span>
+            </div>
+          ) : null}
+          {result.margin.state === "nogo" ? (
+            <div className="banner nogo" role="alert">
+              <strong>NO-GO — CALL AOC (&lt; 50% Margin)</strong>
+              <span>
+                Available {result.margin.availableMinutes} min · Required{" "}
+                {formatMeasurement(result.margin.requiredMinutes, 1)} min
+              </span>
+            </div>
+          ) : null}
+          {result.margin.state === "blocked" ? (
+            <div className="banner amber" role="status">
+              <strong>Margin not checked</strong>
+              <span>Enter the oxygen quantity and a valid flow first.</span>
+            </div>
+          ) : null}
+        </div>
+        <dl className="stats">
+          <div>
+            <dt>Effective Flow (L/min)</dt>
+            <dd>{result.flowText}</dd>
+          </div>
+          <div>
+            <dt>Usable Oxygen (L)</dt>
+            <dd>{result.usableOxygenText}</dd>
+          </div>
+          {result.usablePsiText !== null ? (
+            <div>
+              <dt>Usable PSI = Gauge − 200</dt>
+              <dd>{result.usablePsiText}</dd>
+            </div>
+          ) : null}
+        </dl>
+      </section>
     </div>
   );
 }

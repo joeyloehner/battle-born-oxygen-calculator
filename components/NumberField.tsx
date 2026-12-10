@@ -99,7 +99,7 @@ export function NumberField({ id, label, value, onChange, step, presets, hint }:
           ))}
         </div>
       ) : null}
-      {hint ? <p className="hint">{hint}</p> : null}
+      {hint ? <p className={value.trim() === "" ? "hint" : "hint hint-done"}>{hint}</p> : null}
     </div>
   );
 }
