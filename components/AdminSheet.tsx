@@ -1,10 +1,4 @@
-import {
-  parseFactor,
-  resolveTankForm,
-  tankFormCanSave,
-  tankFormIsDirty,
-  type TankFormDraft,
-} from "@/lib/tanks";
+import { parseFactor, resolveTankForm, tankFormCanSave, type TankFormDraft } from "@/lib/tanks";
 import type { Tank, TankType } from "@/lib/types";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
@@ -159,6 +153,11 @@ export function AdminSheet({ tanks, onClose, onUpdated }: AdminSheetProps) {
     setConfirmId(null);
   }
 
+  function sessionExpired() {
+    setPinError("Session expired — enter the PIN again.");
+    setPhase("locked");
+  }
+
   function updateDraft(id: string, patch: Partial<Draft>) {
     setDrafts((current) => {
       const tank = tanks.find((item) => item.id === id);
@@ -185,7 +184,7 @@ export function AdminSheet({ tanks, onClose, onUpdated }: AdminSheetProps) {
         }),
       });
       if (response.status === 401) {
-        setPhase("locked");
+        sessionExpired();
         return;
       }
       if (!response.ok) {
@@ -221,7 +220,7 @@ export function AdminSheet({ tanks, onClose, onUpdated }: AdminSheetProps) {
         }),
       });
       if (response.status === 401) {
-        setPhase("locked");
+        sessionExpired();
         return;
       }
       if (!response.ok) {
@@ -253,7 +252,7 @@ export function AdminSheet({ tanks, onClose, onUpdated }: AdminSheetProps) {
         credentials: "include",
       });
       if (response.status === 401) {
-        setPhase("locked");
+        sessionExpired();
         return;
       }
       if (!response.ok) {
@@ -368,7 +367,6 @@ export function AdminSheet({ tanks, onClose, onUpdated }: AdminSheetProps) {
 
             {tanks.map((tank) => {
               const draft = resolveTankForm(drafts[tank.id], tank);
-              const dirty = tankFormIsDirty(draft, tank);
               return (
                 <form
                   key={tank.id}
@@ -390,7 +388,7 @@ export function AdminSheet({ tanks, onClose, onUpdated }: AdminSheetProps) {
                   ) : null}
                   {savedId === tank.id ? <p className="saved">Saved. Other devices will see this on refresh.</p> : null}
                   <div className="editor-actions">
-                    <button type="submit" className="primary" disabled={busy || !dirty || !tankFormCanSave(draft)}>
+                    <button type="submit" className="primary" disabled={busy || !tankFormCanSave(draft)}>
                       Save
                     </button>
                     <button
@@ -407,6 +405,7 @@ export function AdminSheet({ tanks, onClose, onUpdated }: AdminSheetProps) {
             })}
           </div>
         ) : null}
+        <p className="admin-version">Admin v2</p>
       </div>
     </div>
   );

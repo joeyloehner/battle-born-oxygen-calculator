@@ -1,4 +1,4 @@
-const CACHE = "bbm-oxygen-v1";
+const CACHE = "bbm-oxygen-v2";
 const PRECACHE = ["/", "/manifest.webmanifest", "/brand/logo.png", "/icons/icon-192.png", "/icons/icon-512.png"];
 
 self.addEventListener("install", (event) => {
@@ -19,11 +19,31 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+function isHtmlRequest(request) {
+  if (request.mode === "navigate") return true;
+  const accept = request.headers.get("accept") || "";
+  return accept.includes("text/html");
+}
+
+function fetchFresh(request) {
+  if (!isHtmlRequest(request)) return fetch(request);
+  return fetch(request.url, {
+    cache: "no-store",
+    credentials: "same-origin",
+    redirect: "follow",
+  });
+}
+
 self.addEventListener("fetch", (event) => {
   const request = event.request;
   if (request.method !== "GET") return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
+
+  if (url.pathname.startsWith("/api/admin/")) {
+    event.respondWith(fetch(request));
+    return;
+  }
 
   if (url.pathname.startsWith("/api/")) {
     event.respondWith(
@@ -46,7 +66,7 @@ self.addEventListener("fetch", (event) => {
   }
 
   event.respondWith(
-    fetch(request)
+    fetchFresh(request)
       .then((response) => {
         if (response.ok) {
           const copy = response.clone();

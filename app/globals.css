@@ -543,6 +543,16 @@ input:focus, button:focus-visible {
 
 .scope { margin: 0 0 12px; color: var(--muted); font-size: 15px; }
 
+.admin-version {
+  margin: 20px 0 4px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  text-align: center;
+}
+
 .pin-form, .fleet-editor { display: grid; gap: 8px; }
 
 .tank-editor {

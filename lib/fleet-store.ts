@@ -55,7 +55,8 @@ function readFleetSync(): FleetSnapshot {
       try {
         writeFleetSync(tanks);
         return { tanks, source: "default" };
-      } catch {
+      } catch (error) {
+        console.error("Could not save the tank list.", fleetFilePath(), error);
         return { tanks, source: "fallback" };
       }
     }
@@ -73,7 +74,8 @@ function readFleetSync(): FleetSnapshot {
       return { tanks: cloneDefaults(), source: "fallback" };
     }
     return { tanks, source: "file" };
-  } catch {
+  } catch (error) {
+    console.error("Could not read the tank list.", fleetFilePath(), error);
     return { tanks: cloneDefaults(), source: "fallback" };
   }
 }
@@ -107,7 +109,8 @@ export function addTank(input: unknown): Promise<StoreResult> {
     tanks.push(tank);
     try {
       writeFleetSync(tanks);
-    } catch {
+    } catch (error) {
+      console.error("Could not save the tank list.", fleetFilePath(), error);
       return { ok: false, error: "Could not save the tank list.", status: 500 };
     }
     return { ok: true, tank, tanks };
@@ -134,7 +137,8 @@ export function updateTank(id: string, input: unknown): Promise<StoreResult> {
     tanks[index] = tank;
     try {
       writeFleetSync(tanks);
-    } catch {
+    } catch (error) {
+      console.error("Could not save the tank list.", fleetFilePath(), error);
       return { ok: false, error: "Could not save the tank list.", status: 500 };
     }
     return { ok: true, tank, tanks };
@@ -152,7 +156,8 @@ export function deleteTank(id: string): Promise<StoreResult> {
     }
     try {
       writeFleetSync(next);
-    } catch {
+    } catch (error) {
+      console.error("Could not save the tank list.", fleetFilePath(), error);
       return { ok: false, error: "Could not save the tank list.", status: 500 };
     }
     return { ok: true, tanks: next };

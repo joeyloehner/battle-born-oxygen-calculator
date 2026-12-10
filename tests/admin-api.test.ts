@@ -102,7 +102,7 @@ describe("admin form", () => {
     expect(factorOnly.name).toBe("N972AE");
   });
 
-  it("keeps save disabled until a field actually changes", () => {
+  it("allows saving a valid tank even when nothing has changed", () => {
     const draft = resolveTankForm(undefined, tank);
     expect(tankFormIsDirty(draft, tank)).toBe(false);
     expect(tankFormCanSave(draft)).toBe(true);
