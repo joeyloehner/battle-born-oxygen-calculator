@@ -18,6 +18,16 @@ export function sortTanksAlphabetically(tanks: readonly Tank[]): Tank[] {
   });
 }
 
+/** Live picker search. Matches tail # / name or gas / lox, and keeps the incoming order. */
+export function filterTanks(tanks: readonly Tank[], query: string): Tank[] {
+  const needle = query.trim().toLowerCase();
+  if (!needle) return [...tanks];
+  return tanks.filter((tank) => {
+    const type = tank.type === "lox" ? "lox" : "gas";
+    return tank.name.toLowerCase().includes(needle) || type.includes(needle);
+  });
+}
+
 export type DraftResult =
   | { ok: true; value: TankDraft }
   | { ok: false; error: string; status: number };

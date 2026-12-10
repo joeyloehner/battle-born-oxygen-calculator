@@ -12,6 +12,7 @@ import {
   duplicateTankDraft,
   forgetRemovedTank,
   nextCopyName,
+  filterTanks,
   sortTanksAlphabetically,
   rememberCreatedTanks,
   rememberSavedTank,
@@ -103,6 +104,14 @@ describe("alphabetical order", () => {
     ]);
     expect(sorted.map((tank) => tank.id)).toEqual(["m1", "m2", "a", "c", "z"]);
     expect(sorted.map((tank) => tank.name)).toEqual(["m tank", "M Tank", "N566LF", "N922RU", "n972AE"]);
+  });
+
+  it("filters the picker by tail number or gas/lox without changing order", () => {
+    expect(filterTanks(DEFAULT_TANKS, "  ").map((tank) => tank.id)).toEqual(DEFAULT_TANKS.map((tank) => tank.id));
+    expect(filterTanks(DEFAULT_TANKS, "n92").map((tank) => tank.name)).toEqual(["N922RU"]);
+    expect(filterTanks(DEFAULT_TANKS, "LOX").map((tank) => tank.name)).toEqual(["N566LF", "N922RU"]);
+    expect(filterTanks(DEFAULT_TANKS, "portable").map((tank) => tank.name)).toEqual(["Portable (D Tank)"]);
+    expect(filterTanks(DEFAULT_TANKS, "zzzz")).toEqual([]);
   });
 });
 

@@ -1,4 +1,5 @@
 import { calculate, formatMeasurement, parseDecimal } from "@/lib/calc";
+import { filterTanks } from "@/lib/tanks";
 import type { Tank, TankType } from "@/lib/types";
 import { useEffect, useRef, useState } from "react";
 import { NumberField } from "./NumberField";
@@ -32,7 +33,10 @@ export function Calculator({ tanks }: { tanks: Tank[] }) {
   const [quantity, setQuantity] = useState("");
   const [flight, setFlight] = useState("");
   const [unitNote, setUnitNote] = useState<string | null>(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [tankQuery, setTankQuery] = useState("");
   const previousType = useRef<TankType | null>(null);
+  const pickerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setSelectedId(sessionStorage.getItem("bbm-tank"));
@@ -48,6 +52,24 @@ export function Calculator({ tanks }: { tanks: Tank[] }) {
   useEffect(() => {
     if (selectedId) sessionStorage.setItem("bbm-tank", selectedId);
   }, [selectedId]);
+
+  useEffect(() => {
+    if (!pickerOpen) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    pickerRef.current?.focus();
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setPickerOpen(false);
+        setTankQuery("");
+      }
+    }
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.body.style.overflow = previous;
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [pickerOpen]);
 
   const selected = tanks.find((tank) => tank.id === selectedId) ?? null;
 
@@ -70,6 +92,16 @@ export function Calculator({ tanks }: { tanks: Tank[] }) {
     tank: selected ? { type: selected.type, factor: selected.factor } : null,
   });
 
+  function closePicker() {
+    setPickerOpen(false);
+    setTankQuery("");
+  }
+
+  function chooseTank(id: string) {
+    setSelectedId(id);
+    closePicker();
+  }
+
   function clearInputs() {
     setExpMinVol("");
     setVleak("");
@@ -79,32 +111,39 @@ export function Calculator({ tanks }: { tanks: Tank[] }) {
     setUnitNote(null);
   }
 
+  const matches = filterTanks(tanks, tankQuery);
+
   return (
+    <>
     <div className="deck">
       <section className="card tank-card" aria-labelledby="tank-heading">
         <h2 id="tank-heading">Tank</h2>
         {tanks.length === 0 ? (
           <p className="hint">No tanks are configured. Open Admin to add one.</p>
         ) : (
-          <div className="tank-grid" role="group" aria-label="Tank">
-            {tanks.map((tank) => {
-              const on = tank.id === selected?.id;
-              return (
-                <button
-                  key={tank.id}
-                  type="button"
-                  className={on ? "tank-btn is-on" : "tank-btn"}
-                  aria-pressed={on}
-                  onClick={() => setSelectedId(tank.id)}
-                >
-                  <span className="tank-name">{tank.name}</span>
-                  <span className="tank-kind">
-                    {typeLabel(tank.type)} · {formatMeasurement(tank.factor, 2)}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
+          <button
+            type="button"
+            className="tank-select"
+            aria-haspopup="dialog"
+            aria-expanded={pickerOpen}
+            aria-controls="tank-picker"
+            onClick={() => setPickerOpen(true)}
+          >
+            <span className="tank-select-copy">
+              <span className="tank-select-name">{selected?.name ?? "Select a tank"}</span>
+              <span className="tank-select-meta">
+                {selected
+                  ? `${typeLabel(selected.type)} · ${formatMeasurement(selected.factor, 2)}`
+                  : "No tank selected"}
+              </span>
+            </span>
+            <span className="tank-select-action">
+              Change
+              <span className="tank-select-chevron" aria-hidden="true">
+                ▾
+              </span>
+            </span>
+          </button>
         )}
       </section>
 
@@ -232,5 +271,78 @@ export function Calculator({ tanks }: { tanks: Tank[] }) {
         </dl>
       </section>
     </div>
+    {pickerOpen ? (
+      <div className="backdrop" onClick={closePicker}>
+        <div
+          ref={pickerRef}
+          id="tank-picker"
+          className="sheet tank-sheet"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="tank-picker-title"
+          tabIndex={-1}
+          onClick={(event) => event.stopPropagation()}
+        >
+          <div className="sheet-grip" aria-hidden="true" />
+          <div className="sheet-head">
+            <div>
+              <p className="eyebrow">Battle Born Medevac</p>
+              <h2 id="tank-picker-title">Select Aircraft / Tank</h2>
+            </div>
+            <button type="button" className="text-btn" onClick={closePicker}>
+              Close
+            </button>
+          </div>
+          <div className="tank-search">
+            <input
+              id="tank-search"
+              value={tankQuery}
+              placeholder="Search tail # or tank…"
+              aria-label="Search tail # or tank"
+              autoComplete="off"
+              autoCorrect="off"
+              spellCheck={false}
+              enterKeyHint="search"
+              onChange={(event) => setTankQuery(event.target.value)}
+            />
+            {tankQuery ? (
+              <button type="button" className="text-btn tank-search-clear" aria-label="Clear search" onClick={() => setTankQuery("")}>
+                ×
+              </button>
+            ) : null}
+          </div>
+          <div className="tank-list" role="listbox" aria-label="Aircraft and tanks">
+            {matches.length === 0 ? (
+              <p className="hint tank-empty">No matching tanks</p>
+            ) : (
+              matches.map((tank) => {
+                const on = tank.id === selected?.id;
+                return (
+                  <button
+                    key={tank.id}
+                    type="button"
+                    role="option"
+                    aria-selected={on}
+                    className={on ? "tank-option is-on" : "tank-option"}
+                    onClick={() => chooseTank(tank.id)}
+                  >
+                    <span className="tank-option-name">{tank.name}</span>
+                    <span className="tank-option-meta">
+                      {typeLabel(tank.type)} · {formatMeasurement(tank.factor, 2)}
+                      {on ? (
+                        <span className="tank-check" aria-hidden="true">
+                          ✓
+                        </span>
+                      ) : null}
+                    </span>
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </div>
+      </div>
+    ) : null}
+    </>
   );
 }

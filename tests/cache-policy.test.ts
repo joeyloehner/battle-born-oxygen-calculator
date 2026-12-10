@@ -25,11 +25,12 @@ describe("cache policy", () => {
 
   it("replaces the old service worker and skips cached admin responses", () => {
     const worker = fs.readFileSync(path.join(process.cwd(), "public/sw.js"), "utf8");
-    expect(worker).toContain('const CACHE = "bbm-oxygen-v5"');
+    expect(worker).toContain('const CACHE = "bbm-oxygen-v6"');
     expect(worker).not.toContain("bbm-oxygen-v1");
     expect(worker).not.toContain("bbm-oxygen-v2");
     expect(worker).not.toContain("bbm-oxygen-v3");
     expect(worker).not.toContain("bbm-oxygen-v4");
+    expect(worker).not.toContain("bbm-oxygen-v5");
     expect(worker).toContain('url.pathname.startsWith("/api/admin/")');
     expect(worker).toContain('cache: "no-store"');
 
