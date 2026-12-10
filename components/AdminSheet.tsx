@@ -1,4 +1,4 @@
-import { parseFactor, resolveTankForm, tankFormCanSave, type TankFormDraft } from "@/lib/tanks";
+import { duplicateTankDraft, parseFactor, resolveTankForm, tankFormCanSave, type TankFormDraft } from "@/lib/tanks";
 import type { Tank, TankType } from "@/lib/types";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
@@ -55,10 +55,13 @@ export function AdminSheet({ tanks, onClose, onUpdated }: AdminSheetProps) {
   const [busy, setBusy] = useState(false);
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [creating, setCreating] = useState<Draft | null>(null);
+  const [duplicateFrom, setDuplicateFrom] = useState<string | null>(null);
+  const [duplicateRequest, setDuplicateRequest] = useState(0);
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [cardError, setCardError] = useState<Record<string, string>>({});
   const [savedId, setSavedId] = useState<string | null>(null);
   const pinRef = useRef<HTMLInputElement>(null);
+  const newTankRef = useRef<HTMLFormElement>(null);
   const tanksRef = useRef(tanks);
   tanksRef.current = tanks;
 
@@ -99,6 +102,15 @@ export function AdminSheet({ tanks, onClose, onUpdated }: AdminSheetProps) {
   useEffect(() => {
     if (phase === "locked") pinRef.current?.focus();
   }, [phase]);
+
+  useEffect(() => {
+    if (duplicateRequest === 0) return;
+    const form = newTankRef.current;
+    form?.scrollIntoView({ behavior: "smooth", block: "start" });
+    const input = form?.querySelector<HTMLInputElement>("#new-tank-name");
+    input?.focus();
+    input?.select();
+  }, [duplicateRequest]);
 
   useEffect(() => {
     if (phase !== "open") return;
@@ -151,6 +163,15 @@ export function AdminSheet({ tanks, onClose, onUpdated }: AdminSheetProps) {
     setPhase("locked");
     setCreating(null);
     setConfirmId(null);
+  }
+
+  function duplicateTank(source: Draft) {
+    const names = tanks.map((tank) => resolveTankForm(drafts[tank.id], tank).name);
+    setCreating(duplicateTankDraft(source, names));
+    setDuplicateFrom(source.name.trim() || "this tank");
+    setConfirmId(null);
+    setCardError((current) => ({ ...current, new: "" }));
+    setDuplicateRequest((count) => count + 1);
   }
 
   function sessionExpired() {
@@ -232,6 +253,7 @@ export function AdminSheet({ tanks, onClose, onUpdated }: AdminSheetProps) {
       onUpdated(body.tanks);
       setDrafts(draftsFrom(body.tanks));
       setCreating(null);
+      setDuplicateFrom(null);
     } catch {
       setCardError((current) => ({ ...current, new: "Could not reach the server. Nothing was saved." }));
     } finally {
@@ -335,6 +357,7 @@ export function AdminSheet({ tanks, onClose, onUpdated }: AdminSheetProps) {
               className="primary"
               onClick={() => {
                 setCreating({ name: "", type: "gas", factor: "" });
+                setDuplicateFrom(null);
                 setConfirmId(null);
               }}
               disabled={creating !== null}
@@ -343,7 +366,16 @@ export function AdminSheet({ tanks, onClose, onUpdated }: AdminSheetProps) {
             </button>
 
             {creating ? (
-              <form className="tank-editor" onSubmit={(event) => void createTank(event)}>
+              <form
+                ref={newTankRef}
+                className="tank-editor is-new"
+                onSubmit={(event) => void createTank(event)}
+              >
+                {duplicateFrom ? (
+                  <p className="duplicate-note">
+                    Duplicating {duplicateFrom} — edit tail # or settings and save.
+                  </p>
+                ) : null}
                 <TankFields
                   idPrefix="new-tank"
                   draft={creating}
@@ -358,7 +390,14 @@ export function AdminSheet({ tanks, onClose, onUpdated }: AdminSheetProps) {
                   <button type="submit" className="primary" disabled={busy || !tankFormCanSave(creating)}>
                     Save tank
                   </button>
-                  <button type="button" className="ghost" onClick={() => setCreating(null)}>
+                  <button
+                    type="button"
+                    className="ghost"
+                    onClick={() => {
+                      setCreating(null);
+                      setDuplicateFrom(null);
+                    }}
+                  >
                     Cancel
                   </button>
                 </div>
@@ -387,9 +426,12 @@ export function AdminSheet({ tanks, onClose, onUpdated }: AdminSheetProps) {
                     </p>
                   ) : null}
                   {savedId === tank.id ? <p className="saved">Saved. Other devices will see this on refresh.</p> : null}
-                  <div className="editor-actions">
+                  <div className="editor-actions three">
                     <button type="submit" className="primary" disabled={busy || !tankFormCanSave(draft)}>
                       Save
+                    </button>
+                    <button type="button" className="ghost" onClick={() => duplicateTank(draft)} disabled={busy}>
+                      Duplicate
                     </button>
                     <button
                       type="button"
@@ -405,7 +447,7 @@ export function AdminSheet({ tanks, onClose, onUpdated }: AdminSheetProps) {
             })}
           </div>
         ) : null}
-        <p className="admin-version">Admin v2</p>
+        <p className="admin-version">Admin v3</p>
       </div>
     </div>
   );

@@ -8,6 +8,8 @@ import { GET, POST } from "../app/api/tanks/route";
 import { fleetFilePath } from "../lib/fleet-store";
 import {
   DEFAULT_TANKS,
+  duplicateTankDraft,
+  nextCopyName,
   resolveTankForm,
   sanitizeTankDraft,
   tankFormCanSave,
@@ -106,6 +108,27 @@ describe("admin form", () => {
     const draft = resolveTankForm(undefined, tank);
     expect(tankFormIsDirty(draft, tank)).toBe(false);
     expect(tankFormCanSave(draft)).toBe(true);
+  });
+
+  it("builds a duplicate draft with a unique tail number", () => {
+    expect(duplicateTankDraft({ name: "N972AE", type: "lox", factor: "860" }, ["N972AE"])).toEqual({
+      name: "N972AE Copy",
+      type: "lox",
+      factor: "860",
+    });
+    expect(nextCopyName("N972AE", ["N972AE", "n972ae copy"])).toBe("N972AE Copy 2");
+    expect(nextCopyName("N972AE", ["N972AE Copy", "N972AE Copy 2"])).toBe("N972AE Copy 3");
+  });
+
+  it("keeps duplicate tail numbers within 48 characters", () => {
+    const long = "N".repeat(48);
+    const first = nextCopyName(long, []);
+    const second = nextCopyName(long, [first]);
+    expect(first.length).toBeLessThanOrEqual(48);
+    expect(first.endsWith(" Copy")).toBe(true);
+    expect(second.length).toBeLessThanOrEqual(48);
+    expect(second.endsWith(" Copy 2")).toBe(true);
+    expect(second.toLowerCase()).not.toBe(first.toLowerCase());
   });
 });
 

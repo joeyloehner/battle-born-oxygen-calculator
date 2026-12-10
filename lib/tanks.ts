@@ -56,6 +56,34 @@ export function tankFormCanSave(draft: TankFormDraft): boolean {
   return name.length > 0 && name.length <= 48 && parseFactor(draft.factor) !== null;
 }
 
+const MAX_TANK_NAME = 48;
+
+/**
+ * Suggest a new tail # that keeps the source settings and stays within 48 characters.
+ * "N972AE" becomes "N972AE Copy", then "N972AE Copy 2", and so on.
+ */
+export function nextCopyName(rawName: string, existingNames: readonly string[]): string {
+  const taken = new Set(
+    existingNames.map((name) => name.trim().toLowerCase()).filter((name) => name.length > 0),
+  );
+  const base = rawName.trim() || "Tank";
+  for (let copy = 1; copy <= 99; copy += 1) {
+    const suffix = copy === 1 ? " Copy" : ` Copy ${copy}`;
+    const stem = base.slice(0, MAX_TANK_NAME - suffix.length).trimEnd() || "T";
+    const candidate = `${stem}${suffix}`;
+    if (candidate.length <= MAX_TANK_NAME && !taken.has(candidate.toLowerCase())) return candidate;
+  }
+  return `${base.slice(0, MAX_TANK_NAME - 5).trimEnd() || "T"} Copy`.slice(0, MAX_TANK_NAME);
+}
+
+export function duplicateTankDraft(source: TankFormDraft, existingNames: readonly string[]): TankFormDraft {
+  return {
+    name: nextCopyName(source.name, existingNames),
+    type: source.type,
+    factor: source.factor,
+  };
+}
+
 /**
  * Accepts only tail / tank name, tank type, and factor.
  * Any other property on the payload is ignored and never stored.
