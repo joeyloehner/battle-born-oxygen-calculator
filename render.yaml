@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: battle-born-oxygen-calculator
+    runtime: node
+    plan: starter
+    region: oregon
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/tanks
+    disk:
+      name: oxygen-fleet-data
+      mountPath: /opt/render/project/src/persistent-data
+      sizeGB: 1
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: TANKS_FILE
+        value: /opt/render/project/src/persistent-data/tanks.json
+      - key: ADMIN_PIN
+        sync: false
+      - key: ADMIN_SECRET
+        generateValue: true
