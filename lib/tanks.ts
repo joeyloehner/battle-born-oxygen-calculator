@@ -24,10 +24,56 @@ export function parseFactor(value: unknown): number | null {
   return numeric;
 }
 
+/** Admin form values. Factor stays a string so a half-typed number is not coerced away. */
+export type TankFormDraft = {
+  name: string;
+  type: TankType;
+  factor: string;
+};
+
+/**
+ * Fill any field the editor has not touched yet from the saved tank.
+ * A one-field edit must not drop the other two, or Save stays disabled.
+ */
+export function resolveTankForm(stored: Partial<TankFormDraft> | undefined, tank: Tank): TankFormDraft {
+  return {
+    name: stored?.name ?? tank.name,
+    type: stored?.type ?? tank.type,
+    factor: stored?.factor ?? String(tank.factor),
+  };
+}
+
+export function tankFormIsDirty(draft: TankFormDraft, tank: Tank): boolean {
+  return (
+    draft.name.trim() !== tank.name ||
+    draft.type !== tank.type ||
+    parseFactor(draft.factor) !== tank.factor
+  );
+}
+
+export function tankFormCanSave(draft: TankFormDraft): boolean {
+  const name = draft.name.trim();
+  return name.length > 0 && name.length <= 48 && parseFactor(draft.factor) !== null;
+}
+
 /**
  * Accepts only tail / tank name, tank type, and factor.
  * Any other property on the payload is ignored and never stored.
  */
+/**
+ * A partial admin payload keeps the saved fields it does not mention.
+ * Creating a tank still goes through sanitizeTankDraft and must send all three.
+ */
+export function mergeTankPatch(existing: Pick<Tank, "name" | "type" | "factor">, input: unknown): unknown {
+  if (!input || typeof input !== "object") return input;
+  const body = input as Record<string, unknown>;
+  return {
+    name: "name" in body ? body.name : existing.name,
+    type: "type" in body ? body.type : existing.type,
+    factor: "factor" in body ? body.factor : existing.factor,
+  };
+}
+
 export function sanitizeTankDraft(input: unknown): DraftResult {
   if (!input || typeof input !== "object") {
     return { ok: false, error: "Expected a tank object.", status: 400 };

@@ -6,7 +6,13 @@ import { DELETE as logout, GET as session, POST as login } from "../app/api/admi
 import { DELETE, PUT } from "../app/api/tanks/[id]/route";
 import { GET, POST } from "../app/api/tanks/route";
 import { fleetFilePath } from "../lib/fleet-store";
-import { DEFAULT_TANKS, sanitizeTankDraft } from "../lib/tanks";
+import {
+  DEFAULT_TANKS,
+  resolveTankForm,
+  sanitizeTankDraft,
+  tankFormCanSave,
+  tankFormIsDirty,
+} from "../lib/tanks";
 
 let directory = "";
 const originalPin = process.env.ADMIN_PIN;
@@ -72,6 +78,34 @@ describe("fleet seed", () => {
       ok: true,
       value: { name: "N123BB", type: "lox", factor: 860 },
     });
+  });
+});
+
+describe("admin form", () => {
+  const tank = DEFAULT_TANKS[0];
+
+  it("enables save when only the tail number changed", () => {
+    const draft = resolveTankForm({ name: "N972AF" }, tank);
+    expect(draft).toEqual({ name: "N972AF", type: "gas", factor: "1.76" });
+    expect(tankFormIsDirty(draft, tank)).toBe(true);
+    expect(tankFormCanSave(draft)).toBe(true);
+  });
+
+  it("enables save when only the type or only the factor changed", () => {
+    const typeOnly = resolveTankForm({ type: "lox" }, tank);
+    const factorOnly = resolveTankForm({ factor: "2" }, tank);
+    expect(tankFormIsDirty(typeOnly, tank)).toBe(true);
+    expect(tankFormCanSave(typeOnly)).toBe(true);
+    expect(typeOnly.factor).toBe("1.76");
+    expect(tankFormIsDirty(factorOnly, tank)).toBe(true);
+    expect(tankFormCanSave(factorOnly)).toBe(true);
+    expect(factorOnly.name).toBe("N972AE");
+  });
+
+  it("keeps save disabled until a field actually changes", () => {
+    const draft = resolveTankForm(undefined, tank);
+    expect(tankFormIsDirty(draft, tank)).toBe(false);
+    expect(tankFormCanSave(draft)).toBe(true);
   });
 });
 
@@ -181,6 +215,46 @@ describe("admin API", () => {
       params: Promise.resolve({ id: "n972ae" }),
     });
     expect(unauthenticated.status).toBe(401);
+  });
+
+  it("updates only a tank tail number and leaves type and factor in place", async () => {
+    const cookie = await adminCookie();
+    const nameOnly = await PUT(
+      jsonRequest("http://localhost/api/tanks/n972ae", "PUT", { name: "N972AF" }, cookie),
+      { params: Promise.resolve({ id: "n972ae" }) },
+    );
+    expect(nameOnly.status).toBe(200);
+    const renamed = await nameOnly.json();
+    expect(renamed.tank).toEqual({ id: "n972ae", name: "N972AF", type: "gas", factor: 1.76 });
+
+    const typeOnly = await PUT(
+      jsonRequest("http://localhost/api/tanks/n922ru", "PUT", { type: "gas" }, cookie),
+      { params: Promise.resolve({ id: "n922ru" }) },
+    );
+    expect(typeOnly.status).toBe(200);
+    expect((await typeOnly.json()).tank).toEqual({ id: "n922ru", name: "N922RU", type: "gas", factor: 860 });
+
+    const factorOnly = await PUT(
+      jsonRequest("http://localhost/api/tanks/portable-d", "PUT", { factor: 0.2 }, cookie),
+      { params: Promise.resolve({ id: "portable-d" }) },
+    );
+    expect(factorOnly.status).toBe(200);
+    expect((await factorOnly.json()).tank).toEqual({
+      id: "portable-d",
+      name: "Portable (D Tank)",
+      type: "gas",
+      factor: 0.2,
+    });
+
+    const stored = JSON.parse(fs.readFileSync(fleetFilePath(), "utf8")) as {
+      tanks: { id: string; name: string; type: string; factor: number }[];
+    };
+    expect(stored.tanks.find((item) => item.id === "n972ae")).toEqual({
+      id: "n972ae",
+      name: "N972AF",
+      type: "gas",
+      factor: 1.76,
+    });
   });
 
   it("honors ADMIN_PIN when it is set", async () => {

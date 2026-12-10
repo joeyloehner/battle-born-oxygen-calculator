@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { DEFAULT_TANKS, coerceStoredTank, sanitizeTankDraft, slugId } from "./tanks";
+import { DEFAULT_TANKS, coerceStoredTank, mergeTankPatch, sanitizeTankDraft, slugId } from "./tanks";
 import type { Tank } from "./types";
 
 export type FleetSource = "file" | "default" | "fallback";
@@ -116,13 +116,13 @@ export function addTank(input: unknown): Promise<StoreResult> {
 
 export function updateTank(id: string, input: unknown): Promise<StoreResult> {
   return enqueue(() => {
-    const draft = sanitizeTankDraft(input);
-    if (!draft.ok) return draft;
     const fleet = writableFleet();
     if ("ok" in fleet) return fleet;
     const tanks = fleet.tanks.map((tank) => ({ ...tank }));
     const index = tanks.findIndex((tank) => tank.id === id);
     if (index < 0) return { ok: false, error: "Tank not found.", status: 404 };
+    const draft = sanitizeTankDraft(mergeTankPatch(tanks[index], input));
+    if (!draft.ok) return draft;
     const duplicate = tanks.some(
       (tank, itemIndex) =>
         itemIndex !== index && tank.name.toLowerCase() === draft.value.name.toLowerCase(),
