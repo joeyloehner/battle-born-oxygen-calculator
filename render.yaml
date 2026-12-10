@@ -4,9 +4,11 @@ services:
     runtime: node
     plan: starter
     region: oregon
-    buildCommand: npm ci && npm run build
+    buildCommand: npm ci --include=dev && npm run build
     startCommand: npm start
     healthCheckPath: /api/tanks
+    domains:
+      - o2.ruralmedevac.com
     disk:
       name: oxygen-fleet-data
       mountPath: /opt/render/project/src/persistent-data
