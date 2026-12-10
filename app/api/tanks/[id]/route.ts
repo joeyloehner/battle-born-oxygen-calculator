@@ -25,6 +25,14 @@ export async function PUT(request: Request, context: { params: Promise<{ id: str
   if (!result.ok) {
     return Response.json({ error: result.error }, { status: result.status, headers: noStore });
   }
+  if (result.tank) {
+    console.info("Tank updated.", {
+      id: result.tank.id,
+      name: result.tank.name,
+      type: result.tank.type,
+      factor: result.tank.factor,
+    });
+  }
   return Response.json({ tank: result.tank, tanks: result.tanks }, { headers: noStore });
 }
 

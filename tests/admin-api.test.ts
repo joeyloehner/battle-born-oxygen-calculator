@@ -1,19 +1,24 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DELETE as logout, GET as session, POST as login } from "../app/api/admin/session/route";
 import { DELETE, PUT } from "../app/api/tanks/[id]/route";
 import { GET, POST } from "../app/api/tanks/route";
 import { fleetFilePath } from "../lib/fleet-store";
 import {
   DEFAULT_TANKS,
+  dirtyTankSaves,
   duplicateTankDraft,
+  forgetRemovedTank,
   nextCopyName,
+  rememberCreatedTanks,
+  rememberSavedTank,
   resolveTankForm,
   sanitizeTankDraft,
   tankFormCanSave,
   tankFormIsDirty,
+  type TankFormDraft,
 } from "../lib/tanks";
 
 let directory = "";
@@ -130,6 +135,47 @@ describe("admin form", () => {
     expect(second.endsWith(" Copy 2")).toBe(true);
     expect(second.toLowerCase()).not.toBe(first.toLowerCase());
   });
+
+  it("keeps other cards' unsaved drafts when one tank is saved, created, or deleted", () => {
+    const drafts: Record<string, TankFormDraft> = {
+      n972ae: { name: "N111AA", type: "gas", factor: "1.76" },
+      n922ru: { name: "N222BB", type: "lox", factor: "860" },
+      "m-tank": { name: "M Tank", type: "gas", factor: "1.56" },
+    };
+    const afterSave = rememberSavedTank(drafts, {
+      id: "n972ae",
+      name: "N111AA",
+      type: "gas",
+      factor: 1.76,
+    });
+    expect(afterSave.n972ae).toEqual({ name: "N111AA", type: "gas", factor: "1.76" });
+    expect(afterSave.n922ru).toEqual(drafts.n922ru);
+    expect(afterSave["m-tank"]).toEqual(drafts["m-tank"]);
+
+    const afterCreate = rememberCreatedTanks(afterSave, ["n972ae", "n922ru", "m-tank"], [
+      ...DEFAULT_TANKS,
+      { id: "n999zz", name: "N999ZZ", type: "gas", factor: 1.2 },
+    ]);
+    expect(afterCreate.n922ru.name).toBe("N222BB");
+    expect(afterCreate.n999zz).toEqual({ name: "N999ZZ", type: "gas", factor: "1.2" });
+
+    const afterDelete = forgetRemovedTank(afterCreate, "m-tank");
+    expect(afterDelete["m-tank"]).toBeUndefined();
+    expect(afterDelete.n922ru).toEqual(drafts.n922ru);
+    expect(afterDelete.n972ae.name).toBe("N111AA");
+  });
+
+  it("lists every dirty tank for save-all and skips clean cards", () => {
+    const drafts: Record<string, TankFormDraft> = {
+      n972ae: { name: "N111AA", type: "gas", factor: "1.76" },
+      n922ru: { name: "N222BB", type: "gas", factor: "900" },
+      "n566lf": { name: "N566LF", type: "lox", factor: "860" },
+    };
+    expect(dirtyTankSaves(DEFAULT_TANKS, drafts)).toEqual([
+      { id: "n972ae", name: "N111AA", type: "gas", factor: 1.76 },
+      { id: "n922ru", name: "N222BB", type: "gas", factor: 900 },
+    ]);
+  });
 });
 
 describe("admin API", () => {
@@ -238,6 +284,26 @@ describe("admin API", () => {
       params: Promise.resolve({ id: "n972ae" }),
     });
     expect(unauthenticated.status).toBe(401);
+  });
+
+  it("logs a successful tank save", async () => {
+    const info = vi.spyOn(console, "info").mockImplementation(() => undefined);
+    try {
+      const cookie = await adminCookie();
+      const updated = await PUT(
+        jsonRequest("http://localhost/api/tanks/n972ae", "PUT", { name: "N972AF" }, cookie),
+        { params: Promise.resolve({ id: "n972ae" }) },
+      );
+      expect(updated.status).toBe(200);
+      expect(info).toHaveBeenCalledWith("Tank updated.", {
+        id: "n972ae",
+        name: "N972AF",
+        type: "gas",
+        factor: 1.76,
+      });
+    } finally {
+      info.mockRestore();
+    }
   });
 
   it("updates only a tank tail number and leaves type and factor in place", async () => {

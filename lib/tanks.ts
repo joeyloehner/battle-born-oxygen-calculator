@@ -84,6 +84,65 @@ export function duplicateTankDraft(source: TankFormDraft, existingNames: readonl
   };
 }
 
+export function draftFromTank(tank: Pick<Tank, "name" | "type" | "factor">): TankFormDraft {
+  return { name: tank.name, type: tank.type, factor: String(tank.factor) };
+}
+
+/** Replace only the saved card. Other unsaved drafts stay as the crew left them. */
+export function rememberSavedTank(
+  drafts: Record<string, TankFormDraft>,
+  saved: Tank,
+): Record<string, TankFormDraft> {
+  return { ...drafts, [saved.id]: draftFromTank(saved) };
+}
+
+/** Add drafts for tanks that were not in the list before this create. */
+export function rememberCreatedTanks(
+  drafts: Record<string, TankFormDraft>,
+  previousIds: readonly string[],
+  tanks: readonly Tank[],
+): Record<string, TankFormDraft> {
+  const known = new Set(previousIds);
+  const next = { ...drafts };
+  for (const tank of tanks) {
+    if (!known.has(tank.id)) next[tank.id] = draftFromTank(tank);
+  }
+  return next;
+}
+
+export function forgetRemovedTank(
+  drafts: Record<string, TankFormDraft>,
+  removedId: string,
+): Record<string, TankFormDraft> {
+  if (!(removedId in drafts)) return drafts;
+  const next = { ...drafts };
+  delete next[removedId];
+  return next;
+}
+
+export type TankSave = {
+  id: string;
+  name: string;
+  type: TankType;
+  factor: number;
+};
+
+/** Dirty, valid cards, in list order. Invalid edits are left for the card-level error. */
+export function dirtyTankSaves(
+  tanks: readonly Tank[],
+  drafts: Readonly<Record<string, Partial<TankFormDraft> | undefined>>,
+): TankSave[] {
+  const saves: TankSave[] = [];
+  for (const tank of tanks) {
+    const draft = resolveTankForm(drafts[tank.id], tank);
+    if (!tankFormIsDirty(draft, tank) || !tankFormCanSave(draft)) continue;
+    const factor = parseFactor(draft.factor);
+    if (factor === null) continue;
+    saves.push({ id: tank.id, name: draft.name.trim(), type: draft.type, factor });
+  }
+  return saves;
+}
+
 /**
  * Accepts only tail / tank name, tank type, and factor.
  * Any other property on the payload is ignored and never stored.

@@ -543,6 +543,31 @@ input:focus, button:focus-visible {
 
 .scope { margin: 0 0 12px; color: var(--muted); font-size: 15px; }
 
+.save-all-bar {
+  position: sticky;
+  top: 72px;
+  z-index: 2;
+  margin: 0 -18px;
+  padding: 8px 18px 10px;
+  background: var(--card);
+  border-bottom: 1px solid var(--line);
+}
+
+.tank-editor.is-dirty { border-color: var(--amber-line); box-shadow: inset 3px 0 0 var(--amber); }
+
+.unsaved-pill {
+  justify-self: start;
+  margin: 0 0 8px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--amber-bg);
+  color: var(--amber);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
 .admin-version {
   margin: 20px 0 4px;
   color: var(--muted);

@@ -1,4 +1,15 @@
-import { duplicateTankDraft, parseFactor, resolveTankForm, tankFormCanSave, type TankFormDraft } from "@/lib/tanks";
+import {
+  dirtyTankSaves,
+  duplicateTankDraft,
+  forgetRemovedTank,
+  parseFactor,
+  rememberCreatedTanks,
+  rememberSavedTank,
+  resolveTankForm,
+  tankFormCanSave,
+  tankFormIsDirty,
+  type TankFormDraft,
+} from "@/lib/tanks";
 import type { Tank, TankType } from "@/lib/types";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
@@ -60,6 +71,7 @@ export function AdminSheet({ tanks, onClose, onUpdated }: AdminSheetProps) {
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [cardError, setCardError] = useState<Record<string, string>>({});
   const [savedId, setSavedId] = useState<string | null>(null);
+  const [saveAllNote, setSaveAllNote] = useState<string | null>(null);
   const pinRef = useRef<HTMLInputElement>(null);
   const newTankRef = useRef<HTMLFormElement>(null);
   const tanksRef = useRef(tanks);
@@ -186,15 +198,14 @@ export function AdminSheet({ tanks, onClose, onUpdated }: AdminSheetProps) {
       return { ...current, [id]: { ...resolveTankForm(current[id], tank), ...patch } };
     });
     setSavedId(null);
+    setSaveAllNote(null);
     setConfirmId(null);
   }
 
-  async function saveTank(tank: Tank) {
-    const draft = resolveTankForm(drafts[tank.id], tank);
-    setBusy(true);
-    setCardError((current) => ({ ...current, [tank.id]: "" }));
+  async function putTank(id: string, draft: Draft): Promise<{ ok: true; tank: Tank; tanks: Tank[] } | { ok: false; status: number; message: string }> {
+    let response: Response;
     try {
-      const response = await fetch(`/api/tanks/${encodeURIComponent(tank.id)}`, {
+      response = await fetch(`/api/tanks/${encodeURIComponent(id)}`, {
         method: "PUT",
         credentials: "include",
         headers: { "content-type": "application/json" },
@@ -204,21 +215,58 @@ export function AdminSheet({ tanks, onClose, onUpdated }: AdminSheetProps) {
           factor: parseFactor(draft.factor),
         }),
       });
-      if (response.status === 401) {
-        sessionExpired();
-        return;
-      }
-      if (!response.ok) {
-        const message = await readError(response);
-        setCardError((current) => ({ ...current, [tank.id]: message }));
-        return;
-      }
-      const body = (await response.json()) as { tanks: Tank[] };
-      onUpdated(body.tanks);
-      setDrafts(draftsFrom(body.tanks));
-      setSavedId(tank.id);
     } catch {
-      setCardError((current) => ({ ...current, [tank.id]: "Could not reach the server. Nothing was saved." }));
+      return { ok: false, status: 0, message: "Could not reach the server. Nothing was saved." };
+    }
+    if (response.status === 401) return { ok: false, status: 401, message: "" };
+    if (!response.ok) return { ok: false, status: response.status, message: await readError(response) };
+    let body: { tank?: Tank; tanks: Tank[] };
+    try {
+      body = (await response.json()) as { tank?: Tank; tanks: Tank[] };
+    } catch {
+      return { ok: false, status: 500, message: "Could not save." };
+    }
+    const saved = body.tank ?? body.tanks.find((item) => item.id === id);
+    if (!saved) return { ok: false, status: 500, message: "Could not save." };
+    return { ok: true, tank: saved, tanks: body.tanks };
+  }
+
+  async function saveTank(tank: Tank) {
+    const draft = resolveTankForm(drafts[tank.id], tank);
+    setBusy(true);
+    setCardError((current) => ({ ...current, [tank.id]: "" }));
+    setSaveAllNote(null);
+    const result = await putTank(tank.id, draft);
+    if (!result.ok) {
+      if (result.status === 401) sessionExpired();
+      else setCardError((current) => ({ ...current, [tank.id]: result.message }));
+      setBusy(false);
+      return;
+    }
+    onUpdated(result.tanks);
+    setDrafts((current) => rememberSavedTank(current, result.tank));
+    setSavedId(tank.id);
+    setBusy(false);
+  }
+
+  async function saveAll() {
+    const pending = dirtyTankSaves(tanks, drafts);
+    if (pending.length === 0) return;
+    setBusy(true);
+    setSaveAllNote(null);
+    setSavedId(null);
+    try {
+      for (const save of pending) {
+        const result = await putTank(save.id, { name: save.name, type: save.type, factor: String(save.factor) });
+        if (!result.ok) {
+          if (result.status === 401) sessionExpired();
+          else setCardError((current) => ({ ...current, [save.id]: result.message }));
+          return;
+        }
+        onUpdated(result.tanks);
+        setDrafts((current) => rememberSavedTank(current, result.tank));
+      }
+      setSaveAllNote("All changes saved.");
     } finally {
       setBusy(false);
     }
@@ -250,8 +298,9 @@ export function AdminSheet({ tanks, onClose, onUpdated }: AdminSheetProps) {
         return;
       }
       const body = (await response.json()) as { tanks: Tank[] };
+      const previousIds = tanks.map((tank) => tank.id);
       onUpdated(body.tanks);
-      setDrafts(draftsFrom(body.tanks));
+      setDrafts((current) => rememberCreatedTanks(current, previousIds, body.tanks));
       setCreating(null);
       setDuplicateFrom(null);
     } catch {
@@ -285,7 +334,7 @@ export function AdminSheet({ tanks, onClose, onUpdated }: AdminSheetProps) {
       }
       const body = (await response.json()) as { tanks: Tank[] };
       onUpdated(body.tanks);
-      setDrafts(draftsFrom(body.tanks));
+      setDrafts((current) => forgetRemovedTank(current, id));
       setConfirmId(null);
     } catch {
       setCardError((current) => ({ ...current, [id]: "Could not reach the server. Nothing was deleted." }));
@@ -293,6 +342,10 @@ export function AdminSheet({ tanks, onClose, onUpdated }: AdminSheetProps) {
       setBusy(false);
     }
   }
+
+  const unsavedCount = tanks.filter((tank) =>
+    tankFormIsDirty(resolveTankForm(drafts[tank.id], tank), tank),
+  ).length;
 
   return (
     <div className="backdrop" onClick={onClose}>
@@ -319,6 +372,14 @@ export function AdminSheet({ tanks, onClose, onUpdated }: AdminSheetProps) {
             </button>
           </div>
         </div>
+
+        {phase === "open" && unsavedCount > 0 ? (
+          <div className="save-all-bar">
+            <button type="button" className="primary" disabled={busy} onClick={() => void saveAll()}>
+              Save all changes ({unsavedCount})
+            </button>
+          </div>
+        ) : null}
 
         {phase === "checking" ? <p className="hint">Checking access…</p> : null}
 
@@ -352,6 +413,7 @@ export function AdminSheet({ tanks, onClose, onUpdated }: AdminSheetProps) {
               Only the tail # / tank name, tank type, and tank factor can be changed. Flow formulas, the 200 PSI
               residual, and the 50% margin rule are fixed.
             </p>
+            {saveAllNote ? <p className="saved">{saveAllNote}</p> : null}
             <button
               type="button"
               className="primary"
@@ -406,15 +468,17 @@ export function AdminSheet({ tanks, onClose, onUpdated }: AdminSheetProps) {
 
             {tanks.map((tank) => {
               const draft = resolveTankForm(drafts[tank.id], tank);
+              const dirty = tankFormIsDirty(draft, tank);
               return (
                 <form
                   key={tank.id}
-                  className="tank-editor"
+                  className={dirty ? "tank-editor is-dirty" : "tank-editor"}
                   onSubmit={(event) => {
                     event.preventDefault();
                     void saveTank(tank);
                   }}
                 >
+                  {dirty ? <p className="unsaved-pill">Unsaved</p> : null}
                   <TankFields
                     idPrefix={tank.id}
                     draft={draft}
@@ -427,7 +491,11 @@ export function AdminSheet({ tanks, onClose, onUpdated }: AdminSheetProps) {
                   ) : null}
                   {savedId === tank.id ? <p className="saved">Saved. Other devices will see this on refresh.</p> : null}
                   <div className="editor-actions three">
-                    <button type="submit" className="primary" disabled={busy || !tankFormCanSave(draft)}>
+                    <button
+                      type="submit"
+                      className={dirty ? "primary" : "ghost"}
+                      disabled={busy || !tankFormCanSave(draft)}
+                    >
                       Save
                     </button>
                     <button type="button" className="ghost" onClick={() => duplicateTank(draft)} disabled={busy}>
@@ -447,7 +515,7 @@ export function AdminSheet({ tanks, onClose, onUpdated }: AdminSheetProps) {
             })}
           </div>
         ) : null}
-        <p className="admin-version">Admin v3</p>
+        <p className="admin-version">Admin v4</p>
       </div>
     </div>
   );
